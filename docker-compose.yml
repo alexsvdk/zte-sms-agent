@@ -1,0 +1,10 @@
+services:
+  sms-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      POLL_INTERVAL_MS: ${POLL_INTERVAL_MS:-30000}
+    restart: unless-stopped
