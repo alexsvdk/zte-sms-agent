@@ -19,6 +19,7 @@ const token = required("TELEGRAM_TOKEN");
 const chat = required("TELEGRAM_CHAT");
 const router = new ZteRouterClient({ host: required("ZTE_HOST"), password: required("ZTE_PASS") });
 const interval = positiveInteger("POLL_INTERVAL_MS", 30_000);
+const telegramPollingEnabled = process.env.TELEGRAM_POLLING_ENABLED !== "false";
 const bot = new Bot(token, telegramClientOptions(process.env.TELEGRAM_SOCKS5_PROXY));
 const forwarder = new SmsForwarder(
   router,
@@ -42,18 +43,22 @@ async function check(): Promise<void> {
   }
 }
 
-bot.command("check", async (ctx) => {
-  try {
-    await check();
-    await ctx.reply("SMS check complete.");
-  } catch (error) {
-    console.error("Forced SMS check failed:", error instanceof Error ? error.message : "unknown error");
-    await ctx.reply("SMS check failed. See service logs.");
-  }
-});
+if (telegramPollingEnabled) {
+  bot.command("check", async (ctx) => {
+    try {
+      await check();
+      await ctx.reply("SMS check complete.");
+    } catch (error) {
+      console.error("Forced SMS check failed:", error instanceof Error ? error.message : "unknown error");
+      await ctx.reply("SMS check failed. See service logs.");
+    }
+  });
+}
 
 await router.login();
-void bot.start().catch((error: unknown) => console.error("Telegram polling failed:", error instanceof Error ? error.message : "unknown error"));
+if (telegramPollingEnabled) {
+  void bot.start().catch((error: unknown) => console.error("Telegram polling failed:", error instanceof Error ? error.message : "unknown error"));
+}
 void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
 const timer = setInterval(() => {
   void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
@@ -62,6 +67,6 @@ const timer = setInterval(() => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     clearInterval(timer);
-    bot.stop();
+    if (telegramPollingEnabled) bot.stop();
   });
 }
