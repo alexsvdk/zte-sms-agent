@@ -46,14 +46,17 @@ export class SmsForwarder {
     try {
       await this.initialize();
       const messages = await this.router.readUnreadSms();
+      let forwarded = 0;
       for (const message of messages) {
         if (!this.delivered.has(message.id)) {
           await this.delivery.send(message);
           this.delivered.add(message.id);
           await this.saveState();
+          forwarded += 1;
         }
         await this.router.deleteSms([message.id]);
       }
+      console.info(`[sms] Check complete: ${messages.length} unread, ${forwarded} forwarded, ${messages.length} removed from router.`);
     } finally {
       this.busy = false;
     }

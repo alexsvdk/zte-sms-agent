@@ -45,28 +45,34 @@ async function check(): Promise<void> {
 
 if (telegramPollingEnabled) {
   bot.command("check", async (ctx) => {
+    console.info("[telegram] Manual SMS check requested.");
     try {
       await check();
       await ctx.reply("SMS check complete.");
     } catch (error) {
-      console.error("Forced SMS check failed:", error instanceof Error ? error.message : "unknown error");
+      console.error("[sms] Manual SMS check failed:", error instanceof Error ? error.message : "unknown error");
       await ctx.reply("SMS check failed. See service logs.");
     }
   });
 }
 
+console.info(`[startup] Connecting to ZTE router at ${process.env.ZTE_HOST}.`);
 await router.login();
+console.info("[startup] ZTE router connected and SMS service ready.");
+console.info(`[startup] SMS polling interval: ${interval} ms. Telegram command polling: ${telegramPollingEnabled ? "enabled" : "disabled"}.`);
 try {
   await bot.api.sendMessage(chat, "🤖 SMS-агент запущен.");
 } catch (error) {
-  console.error("Startup notification failed:", error instanceof Error ? error.message : "unknown error");
+  console.error("[telegram] Startup notification failed:", error instanceof Error ? error.message : "unknown error");
 }
 if (telegramPollingEnabled) {
-  void bot.start().catch((error: unknown) => console.error("Telegram polling failed:", error instanceof Error ? error.message : "unknown error"));
+  console.info("[telegram] Starting bot update polling.");
+  void bot.start().catch((error: unknown) => console.error("[telegram] Bot update polling failed:", error instanceof Error ? error.message : "unknown error"));
 }
-void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
+console.info("[sms] Starting initial SMS check.");
+void check().catch((error: unknown) => console.error("[sms] SMS check failed:", error instanceof Error ? error.message : "unknown error"));
 const timer = setInterval(() => {
-  void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
+  void check().catch((error: unknown) => console.error("[sms] SMS check failed:", error instanceof Error ? error.message : "unknown error"));
 }, interval);
 
 let shuttingDown = false;
@@ -77,7 +83,7 @@ async function shutdown(): Promise<void> {
   try {
     await bot.api.sendMessage(chat, "👋 SMS-агент выключается.");
   } catch (error) {
-    console.error("Shutdown notification failed:", error instanceof Error ? error.message : "unknown error");
+    console.error("[telegram] Shutdown notification failed:", error instanceof Error ? error.message : "unknown error");
   }
   if (telegramPollingEnabled) bot.stop();
 }
