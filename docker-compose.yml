@@ -7,4 +7,10 @@ services:
       - .env
     environment:
       POLL_INTERVAL_MS: ${POLL_INTERVAL_MS:-30000}
+      DELIVERED_SMS_FILE: /data/delivered-sms.json
+    volumes:
+      - sms-agent-data:/data
     restart: unless-stopped
+
+volumes:
+  sms-agent-data:

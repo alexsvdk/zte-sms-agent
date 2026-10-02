@@ -1,11 +1,66 @@
 import { Bot } from "grammy";
+import { ZteRouterClient } from "@zte-sms/zte-router";
+import { SmsForwarder } from "./service.js";
 
-const token = process.env.TELEGRAM_TOKEN;
-if (!token) {
-  throw new Error("TELEGRAM_TOKEN is required");
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
 }
 
-const bot = new Bot(token);
+function positiveInteger(name: string, fallback: number): number {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
+  return value;
+}
 
-// TODO: wire router polling, Telegram delivery, and the force-check command.
-await bot.start();
+const token = required("TELEGRAM_TOKEN");
+const chat = required("TELEGRAM_CHAT");
+const router = new ZteRouterClient({ host: required("ZTE_HOST"), password: required("ZTE_PASS") });
+const interval = positiveInteger("POLL_INTERVAL_MS", 30_000);
+const bot = new Bot(token);
+const forwarder = new SmsForwarder(
+  router,
+  {
+    async send(message) {
+      const timestamp = message.receivedAt ? `\nReceived: ${message.receivedAt}` : "";
+      await bot.api.sendMessage(chat, `SMS from ${message.sender}:${timestamp}\n\n${message.content}`);
+    },
+  },
+  process.env.DELIVERED_SMS_FILE ?? "./data/delivered-sms.json",
+);
+
+let pollRequested = false;
+async function check(): Promise<void> {
+  if (pollRequested) return;
+  pollRequested = true;
+  try {
+    await forwarder.check();
+  } finally {
+    pollRequested = false;
+  }
+}
+
+bot.command("check", async (ctx) => {
+  try {
+    await check();
+    await ctx.reply("SMS check complete.");
+  } catch (error) {
+    console.error("Forced SMS check failed:", error instanceof Error ? error.message : "unknown error");
+    await ctx.reply("SMS check failed. See service logs.");
+  }
+});
+
+await router.login();
+void bot.start().catch((error: unknown) => console.error("Telegram polling failed:", error instanceof Error ? error.message : "unknown error"));
+void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
+const timer = setInterval(() => {
+  void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
+}, interval);
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    clearInterval(timer);
+    bot.stop();
+  });
+}

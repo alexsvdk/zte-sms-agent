@@ -6,8 +6,9 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
-    "start": "npm run start --workspace=@zte-sms/bot"
+    "build": "npm run build --workspace=@zte-sms/zte-router && npm run build --workspace=@zte-sms/bot",
+    "start": "npm run start --workspace=@zte-sms/bot",
+    "test": "npm run build && node --test packages/*/test/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
