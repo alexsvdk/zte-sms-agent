@@ -1,4 +1,4 @@
-import { Bot } from "grammy";
+import { Bot, GrammyError, HttpError } from "grammy";
 import { ZteRouterClient } from "@zte-sms/zte-router";
 import { SmsForwarder } from "./service.js";
 import { telegramClientOptions } from "./telegram-transport.js";
@@ -7,6 +7,22 @@ function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
   return value;
+}
+
+function logTelegramError(context: string, error: unknown): void {
+  if (error instanceof GrammyError) {
+    console.error(`[telegram] ${context} failed: ${error.method} returned ${error.error_code}: ${error.description}`);
+    return;
+  }
+  if (error instanceof HttpError) {
+    const cause = error.error;
+    const details = cause instanceof Error
+      ? `${cause.name}${"code" in cause ? ` (${String(cause.code)})` : ""}`
+      : "unknown network error";
+    console.error(`[telegram] ${context} failed: HTTP/network request error (${details})`);
+    return;
+  }
+  console.error(`[telegram] ${context} failed:`, error);
 }
 
 function positiveInteger(name: string, fallback: number): number {
@@ -26,7 +42,12 @@ const forwarder = new SmsForwarder(
   {
     async send(message) {
       const timestamp = message.receivedAt ? `\nReceived: ${message.receivedAt}` : "";
-      await bot.api.sendMessage(chat, `SMS from ${message.sender}:${timestamp}\n\n${message.content}`);
+      try {
+        await bot.api.sendMessage(chat, `SMS from ${message.sender}:${timestamp}\n\n${message.content}`);
+      } catch (error) {
+        logTelegramError("SMS delivery", error);
+        throw error;
+      }
     },
   },
   process.env.DELIVERED_SMS_FILE ?? "./data/delivered-sms.json",
@@ -50,7 +71,7 @@ if (telegramPollingEnabled) {
       await check();
       await ctx.reply("SMS check complete.");
     } catch (error) {
-      console.error("[sms] Manual SMS check failed:", error instanceof Error ? error.message : "unknown error");
+      console.error("[sms] Manual SMS check failed:", error);
       await ctx.reply("SMS check failed. See service logs.");
     }
   });
@@ -62,17 +83,18 @@ console.info("[startup] ZTE router connected and SMS service ready.");
 console.info(`[startup] SMS polling interval: ${interval} ms. Telegram command polling: ${telegramPollingEnabled ? "enabled" : "disabled"}.`);
 try {
   await bot.api.sendMessage(chat, "🤖 SMS-агент запущен.");
+  console.info("[telegram] Startup notification sent successfully.");
 } catch (error) {
-  console.error("[telegram] Startup notification failed:", error instanceof Error ? error.message : "unknown error");
+  logTelegramError("Startup notification", error);
 }
 if (telegramPollingEnabled) {
   console.info("[telegram] Starting bot update polling.");
-  void bot.start().catch((error: unknown) => console.error("[telegram] Bot update polling failed:", error instanceof Error ? error.message : "unknown error"));
+  void bot.start().catch((error: unknown) => logTelegramError("Bot update polling", error));
 }
 console.info("[sms] Starting initial SMS check.");
-void check().catch((error: unknown) => console.error("[sms] SMS check failed:", error instanceof Error ? error.message : "unknown error"));
+void check().catch((error: unknown) => console.error("[sms] SMS check failed:", error));
 const timer = setInterval(() => {
-  void check().catch((error: unknown) => console.error("[sms] SMS check failed:", error instanceof Error ? error.message : "unknown error"));
+  void check().catch((error: unknown) => console.error("[sms] SMS check failed:", error));
 }, interval);
 
 let shuttingDown = false;
@@ -83,7 +105,7 @@ async function shutdown(): Promise<void> {
   try {
     await bot.api.sendMessage(chat, "👋 SMS-агент выключается.");
   } catch (error) {
-    console.error("[telegram] Shutdown notification failed:", error instanceof Error ? error.message : "unknown error");
+    logTelegramError("Shutdown notification", error);
   }
   if (telegramPollingEnabled) bot.stop();
 }
