@@ -2,6 +2,7 @@ import { Bot, GrammyError, HttpError } from "grammy";
 import { ZteRouterClient } from "@zte-sms/zte-router";
 import { SmsForwarder } from "./service.js";
 import { telegramClientOptions } from "./telegram-transport.js";
+import { formatSmsMessage } from "./message-format.js";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -42,9 +43,8 @@ const forwarder = new SmsForwarder(
   router,
   {
     async send(message) {
-      const timestamp = message.receivedAt ? `\nReceived: ${message.receivedAt}` : "";
       try {
-        await bot.api.sendMessage(chat, `SMS from ${message.sender}:${timestamp}\n\n${message.content}`);
+        await bot.api.sendMessage(chat, formatSmsMessage(message));
       } catch (error) {
         logTelegramError("SMS delivery", error);
         throw error;
