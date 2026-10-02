@@ -1,3 +1,4 @@
+import http from "node:http";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -58,4 +59,29 @@ test("re-authenticates after the router session expires", async () => {
   await client.login();
   assert.deepEqual(await client.readUnreadSms(), []);
   assert.equal(calls.filter(({ init }) => init.method === "POST").length, 2);
+});
+
+
+test("accepts the router's LF-terminated malformed HTTP headers", async () => {
+  const responses = [
+    { result: "0" },
+    { cr_version: "", wa_inner_version: "version" },
+    { sms_cmd_status_result: "3" },
+  ];
+  const server = http.createServer((request, response) => {
+    const body = JSON.stringify(responses.shift());
+    response.socket.write(
+      `HTTP/1.1 200 OK\r\nContent-Type: text/html\n\r\n${body}`,
+    );
+    response.socket.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    const client = new ZteRouterClient({ host: `127.0.0.1:${address.port}`, password: "secret" });
+    await client.login();
+    assert.equal(responses.length, 0);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });

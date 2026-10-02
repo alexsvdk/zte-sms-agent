@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import http from "node:http";
 
 export interface ZteRouterConfig {
   host: string;
@@ -23,6 +24,34 @@ interface RouterMessage {
 
 type RouterData = Record<string, unknown>;
 type Fetcher = typeof fetch;
+
+function routerFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const url = new URL(input instanceof Request ? input.url : input);
+  return new Promise((resolve, reject) => {
+    const request = http.request(url, {
+      method: init.method ?? "GET",
+      headers: init.headers as http.OutgoingHttpHeaders,
+      insecureHTTPParser: true,
+    }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("end", () => {
+        const responseHeaders = new Headers();
+        for (const [name, value] of Object.entries(response.headers)) {
+          if (Array.isArray(value)) value.forEach((part) => responseHeaders.append(name, part));
+          else if (value !== undefined) responseHeaders.set(name, value);
+        }
+        resolve(new Response(Buffer.concat(chunks), {
+          status: response.statusCode,
+          headers: responseHeaders,
+        }));
+      });
+    });
+    request.on("error", reject);
+    if (init.body) request.write(String(init.body));
+    request.end();
+  });
+}
 
 const headers = (baseUrl: string): HeadersInit => ({
   Accept: "application/json, text/javascript, */*; q=0.01",
@@ -52,7 +81,7 @@ export class ZteRouterClient {
   private rd0 = "";
   private rd1 = "";
 
-  constructor(private readonly config: ZteRouterConfig, fetcher: Fetcher = fetch) {
+  constructor(private readonly config: ZteRouterConfig, fetcher: Fetcher = routerFetch) {
     this.baseUrl = `http://${config.host.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
     this.fetcher = fetcher;
   }
