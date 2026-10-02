@@ -15,10 +15,17 @@ function close(server) {
   return new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 
-test("only configures Telegram SOCKS5 transport when requested", () => {
+test("configures supported proxy transports only when requested", () => {
   assert.deepEqual(telegramClientOptions(), {});
-  assert.throws(() => telegramClientOptions("http://proxy.example:8080"), /socks5/);
-  assert.equal(typeof telegramClientOptions("socks5h://127.0.0.1:1080").client.fetch, "function");
+  for (const url of [
+    "http://proxy.example:8080",
+    "https://proxy.example:8443",
+    "socks5://127.0.0.1:1080",
+    "socks5h://127.0.0.1:1080",
+  ]) {
+    assert.equal(typeof telegramClientOptions(url).client.fetch, "function");
+  }
+  assert.throws(() => telegramClientOptions("ftp://proxy.example:21"), /TELEGRAM_PROXY/);
 });
 
 test("sends Telegram fetch traffic through the configured SOCKS5 proxy", async () => {

@@ -36,7 +36,8 @@ const chat = required("TELEGRAM_CHAT");
 const router = new ZteRouterClient({ host: required("ZTE_HOST"), password: required("ZTE_PASS") });
 const interval = positiveInteger("POLL_INTERVAL_MS", 30_000);
 const telegramPollingEnabled = process.env.TELEGRAM_POLLING_ENABLED !== "false";
-const bot = new Bot(token, telegramClientOptions(process.env.TELEGRAM_SOCKS5_PROXY));
+const proxyUrl = process.env.TELEGRAM_PROXY ?? process.env.TELEGRAM_SOCKS5_PROXY;
+const bot = new Bot(token, telegramClientOptions(proxyUrl));
 const forwarder = new SmsForwarder(
   router,
   {
@@ -75,6 +76,16 @@ if (telegramPollingEnabled) {
       await ctx.reply("SMS check failed. See service logs.");
     }
   });
+}
+
+console.info("[startup] Checking Telegram API and chat configuration.");
+try {
+  const me = await bot.api.getMe();
+  await bot.api.getChat(chat);
+  console.info(`[startup] Telegram API ready (bot @${me.username ?? me.id}); chat is accessible.`);
+} catch (error) {
+  logTelegramError("Startup diagnostics", error);
+  throw new Error("Telegram startup check failed; router connection was not attempted.");
 }
 
 console.info(`[startup] Connecting to ZTE router at ${process.env.ZTE_HOST}.`);
