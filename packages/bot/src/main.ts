@@ -1,6 +1,7 @@
 import { Bot } from "grammy";
 import { ZteRouterClient } from "@zte-sms/zte-router";
 import { SmsForwarder } from "./service.js";
+import { telegramClientOptions } from "./telegram-transport.js";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -18,7 +19,7 @@ const token = required("TELEGRAM_TOKEN");
 const chat = required("TELEGRAM_CHAT");
 const router = new ZteRouterClient({ host: required("ZTE_HOST"), password: required("ZTE_PASS") });
 const interval = positiveInteger("POLL_INTERVAL_MS", 30_000);
-const bot = new Bot(token);
+const bot = new Bot(token, telegramClientOptions(process.env.TELEGRAM_SOCKS5_PROXY));
 const forwarder = new SmsForwarder(
   router,
   {

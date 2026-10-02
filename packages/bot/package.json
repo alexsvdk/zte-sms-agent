@@ -10,6 +10,11 @@
   },
   "dependencies": {
     "@zte-sms/zte-router": "0.1.0",
-    "grammy": "^1.35.0"
+    "grammy": "^1.35.0",
+    "node-fetch": "^2.7.0",
+    "socks-proxy-agent": "^10.1.0"
+  },
+  "devDependencies": {
+    "@types/node-fetch": "^2.6.13"
   }
 }
