@@ -69,6 +69,10 @@ test("accepts the router's LF-terminated malformed HTTP headers", async () => {
     { sms_cmd_status_result: "3" },
   ];
   const server = http.createServer((request, response) => {
+    if (request.method === "POST") {
+      assert.equal(request.headers["transfer-encoding"], undefined);
+      assert.equal(Number(request.headers["content-length"]), Buffer.byteLength("isTest=false&goformId=LOGIN&password=c2VjcmV0"));
+    }
     const body = JSON.stringify(responses.shift());
     response.socket.write(
       `HTTP/1.1 200 OK\r\nContent-Type: text/html\n\r\n${body}`,

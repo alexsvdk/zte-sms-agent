@@ -28,9 +28,13 @@ type Fetcher = typeof fetch;
 function routerFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
   return new Promise((resolve, reject) => {
+    const body = init.body === undefined || init.body === null ? undefined : String(init.body);
     const request = http.request(url, {
       method: init.method ?? "GET",
-      headers: init.headers as http.OutgoingHttpHeaders,
+      headers: {
+        ...init.headers as http.OutgoingHttpHeaders,
+        ...(body === undefined ? {} : { "Content-Length": Buffer.byteLength(body) }),
+      },
       insecureHTTPParser: true,
     }, (response) => {
       const chunks: Buffer[] = [];
@@ -48,7 +52,7 @@ function routerFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<
       });
     });
     request.on("error", reject);
-    if (init.body) request.write(String(init.body));
+    if (body !== undefined) request.write(body);
     request.end();
   });
 }
