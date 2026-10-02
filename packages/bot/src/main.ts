@@ -56,6 +56,11 @@ if (telegramPollingEnabled) {
 }
 
 await router.login();
+try {
+  await bot.api.sendMessage(chat, "🤖 SMS-агент запущен.");
+} catch (error) {
+  console.error("Startup notification failed:", error instanceof Error ? error.message : "unknown error");
+}
 if (telegramPollingEnabled) {
   void bot.start().catch((error: unknown) => console.error("Telegram polling failed:", error instanceof Error ? error.message : "unknown error"));
 }
@@ -64,9 +69,19 @@ const timer = setInterval(() => {
   void check().catch((error: unknown) => console.error("SMS check failed:", error instanceof Error ? error.message : "unknown error"));
 }, interval);
 
+let shuttingDown = false;
+async function shutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearInterval(timer);
+  try {
+    await bot.api.sendMessage(chat, "👋 SMS-агент выключается.");
+  } catch (error) {
+    console.error("Shutdown notification failed:", error instanceof Error ? error.message : "unknown error");
+  }
+  if (telegramPollingEnabled) bot.stop();
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    clearInterval(timer);
-    if (telegramPollingEnabled) bot.stop();
-  });
+  process.once(signal, () => void shutdown());
 }
